@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+/* Stash is permanently dark. Use these tokens (bg-base, bg-surface, bg-raised,
+   border-line, text-ink, text-muted, text-accent, bg-accent, text-danger). */
+@theme {
+  --color-base: #0b0d10;
+  --color-surface: #14171c;
+  --color-raised: #1c2027;
+  --color-line: #2a303a;
+  --color-ink: #e6e8eb;
+  --color-muted: #8b93a1;
+  --color-accent: #7dd3a8;
+  --color-danger: #f08a8a;
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-base);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* Note: `text-base` is the dark page colour here (it no longer sets a font size). */
+@layer components {
+  .btn {
+    @apply inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg border border-line px-4 text-sm font-medium text-ink transition-colors hover:border-muted hover:bg-raised disabled:cursor-default disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-accent bg-accent text-base hover:border-accent hover:bg-accent hover:opacity-90;
+  }
+  .field {
+    @apply min-h-10 w-full rounded-lg border border-line bg-raised px-3 py-2 text-ink placeholder:text-muted;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.65);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
