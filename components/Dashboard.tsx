@@ -69,7 +69,7 @@ export default function Dashboard({ items }: { items: VaultItem[] }) {
       return setError(e instanceof Error ? e.message : "Invalid item.");
     }
     const tooBig = files.find((f) => f.size > MAX_FILE_BYTES);
-    if (tooBig) return setError(`"${tooBig.name}" is over 8 MB.`);
+    if (tooBig) return setError(`"${tooBig.name}" is over 4 MB.`);
 
     setError("");
     startTransition(async () => {

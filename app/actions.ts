@@ -59,7 +59,7 @@ export async function addFile(itemId: string, formData: FormData): Promise<void>
   checkId(itemId);
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) throw new Error("Choose a file.");
-  if (file.size > MAX_FILE_BYTES) throw new Error("File is over 8 MB.");
+  if (file.size > MAX_FILE_BYTES) throw new Error("File is over 4 MB.");
   // Keep only the last path segment; some browsers send a full path.
   const name = file.name.split(/[\\/]/).pop()!.trim().slice(0, 200) || "file";
   const mime = (file.type || "application/octet-stream").slice(0, 100);

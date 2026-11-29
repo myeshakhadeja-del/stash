@@ -230,7 +230,7 @@ export default function ItemDialog({
             <label htmlFor="item-files" className={label}>
               {mode === "edit" ? "Add files" : "Attach files"}{" "}
               <span className="font-normal text-muted">
-                (images, PDFs, documents; up to 8 MB each. Ctrl+V pastes a screenshot)
+                (images, PDFs, documents; up to 4 MB each. Ctrl+V pastes a screenshot)
               </span>
             </label>
             <input

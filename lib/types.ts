@@ -3,8 +3,8 @@
 export const CATEGORIES = ["Notes", "Links", "Credentials", "Codes", "Personal"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-// Stays under the 9 MB server-action body limit in next.config.ts.
-export const MAX_FILE_BYTES = 8 * 1024 * 1024;
+// Vercel rejects request bodies over 4.5 MB, so one 4 MB file plus form overhead is the ceiling.
+export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 // File types the browser may display in place; everything else downloads.
 export const INLINE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"];
