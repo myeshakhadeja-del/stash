@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { CATEGORIES, type Category, type ItemInput, type VaultFile, type VaultItem } from "@/lib/types";
+import { isDate } from "@/lib/dates";
+import { namePastedFiles } from "@/lib/paste";
+import {
+  BUCKETS,
+  CATEGORIES,
+  bucketLabel,
+  type Bucket,
+  type Category,
+  type ItemInput,
+  type VaultFile,
+  type VaultItem,
+} from "@/lib/types";
 import CopyButton from "./CopyButton";
 
 const label = "text-sm font-medium";
@@ -18,6 +29,8 @@ export default function ItemDialog({
   onEdit,
   onSave,
   onPin,
+  onMove,
+  onDue,
   onDelete,
   onDeleteFile,
 }: {
@@ -29,6 +42,8 @@ export default function ItemDialog({
   onEdit: () => void;
   onSave: (input: ItemInput, files: File[]) => void;
   onPin: () => void;
+  onMove: (bucket: Bucket) => void;
+  onDue: (due: string | null) => void;
   onDelete: () => void;
   onDeleteFile: (file: VaultFile) => void;
 }) {
@@ -53,6 +68,8 @@ export default function ItemDialog({
           .split(",")
           .map((tag) => tag.trim())
           .filter(Boolean),
+        bucket: data.get("bucket") as Bucket,
+        due_on: String(data.get("due_on")) || null,
       },
       // An empty file input still yields one zero-byte File.
       data.getAll("files").filter((f): f is File => f instanceof File && f.size > 0),
@@ -69,14 +86,14 @@ export default function ItemDialog({
     e.preventDefault();
     const all = new DataTransfer();
     for (const file of Array.from(input.files ?? [])) all.items.add(file);
-    pasted.forEach((file, i) => {
-      // Every clipboard image is called "image.png"; give each a distinct name.
-      const named = file.type.startsWith("image/")
-        ? new File([file], `screenshot-${Date.now()}-${i + 1}.${file.type.split("/")[1]}`, { type: file.type })
-        : file;
-      all.items.add(named);
-    });
+    for (const file of namePastedFiles(pasted)) all.items.add(file);
     input.files = all.files;
+  }
+
+  // Typing a year passes through "0002", "0020", ...: wait for a real date instead of saving (and failing on) each.
+  function changeDue(e: React.ChangeEvent<HTMLInputElement>) {
+    const { value } = e.target;
+    if (!value || isDate(value)) onDue(value || null);
   }
 
   const isLink =item?.category === "Links" && /^https?:\/\/\S+$/i.test(item.content.trim());
@@ -157,13 +174,46 @@ export default function ItemDialog({
               ))}
             </ul>
           )}
+          {/* Uncontrolled on purpose: a controlled field would snap back to the old value until the save returns. */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="item-move" className={label}>
+                Move to
+              </label>
+              <select
+                id="item-move"
+                className="field"
+                defaultValue={item.bucket}
+                onChange={(e) => onMove(e.target.value as Bucket)}
+              >
+                {BUCKETS.map((bucket) => (
+                  <option key={bucket} value={bucket}>
+                    {bucketLabel(bucket)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="item-remind" className={label}>
+                Don&rsquo;t forget on
+              </label>
+              <input
+                id="item-remind"
+                type="date"
+                className="field"
+                defaultValue={item.due_on ?? ""}
+                onChange={changeDue}
+              />
+            </div>
+          </div>
           {error && (
             <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           )}
           <div className="flex flex-wrap gap-2 border-t border-line pt-5">
-            <CopyButton text={item.content} />
+            {/* A one-line Quick Dump is all title, with no content to copy. */}
+            <CopyButton text={item.content || item.title} />
             <button type="button" className="btn" onClick={onEdit}>
               Edit
             </button>
@@ -206,6 +256,26 @@ export default function ItemDialog({
                 <option key={category}>{category}</option>
               ))}
             </select>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="item-bucket" className={label}>
+                Bucket
+              </label>
+              <select id="item-bucket" name="bucket" className="field" defaultValue={item?.bucket ?? "Unsorted"}>
+                {BUCKETS.map((bucket) => (
+                  <option key={bucket} value={bucket}>
+                    {bucketLabel(bucket)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="item-due" className={label}>
+                Don&rsquo;t forget on <span className="font-normal text-muted">(optional)</span>
+              </label>
+              <input id="item-due" name="due_on" type="date" className="field" defaultValue={item?.due_on ?? ""} />
+            </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="item-content" className={label}>

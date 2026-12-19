@@ -2,27 +2,42 @@
 
 import { useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
-import { addFile, createItem, deleteFile, deleteItem, setPinned, updateItem } from "@/app/actions";
 import {
-  CATEGORIES,
+  addFile,
+  createItem,
+  deleteFile,
+  deleteItem,
+  moveItem,
+  setDue,
+  setPinned,
+  updateItem,
+} from "@/app/actions";
+import {
+  BUCKETS,
   MAX_FILE_BYTES,
-  type Category,
+  bucketLabel,
+  type Bucket,
   type ItemInput,
   type VaultFile,
   type VaultItem,
 } from "@/lib/types";
 import { parseItemInput } from "@/lib/validate";
+import DontForget from "./DontForget";
 import ItemCard from "./ItemCard";
 import ItemDialog from "./ItemDialog";
+import QuickDump from "./QuickDump";
 
 type DialogState = { mode: "create" } | { mode: "view" | "edit"; id: string } | null;
 
 const grid = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3";
 const sectionHeading = "mb-4 text-sm font-semibold tracking-wide text-muted uppercase";
+// A private drag type, so text, links and files dragged over a bucket are not mistaken for a card.
+const DRAG_TYPE = "application/x-stash-item";
 
 export default function Dashboard({ items }: { items: VaultItem[] }) {
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<Category | "All">("All");
+  const [bucket, setBucket] = useState<Bucket | "All">("All");
+  const [dropTarget, setDropTarget] = useState<Bucket | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -34,8 +49,11 @@ export default function Dashboard({ items }: { items: VaultItem[] }) {
   const q = query.trim().toLowerCase();
   const visible = items.filter(
     (i) =>
-      (category === "All" || i.category === category) &&
-      (!q || [i.title, i.content, ...i.tags, ...i.files.map((f) => f.name)].some((text) => text.toLowerCase().includes(q))),
+      (bucket === "All" || i.bucket === bucket) &&
+      (!q ||
+        [i.title, i.content, i.bucket, bucketLabel(i.bucket), ...i.tags, ...i.files.map((f) => f.name)].some((text) =>
+          text.toLowerCase().includes(q),
+        )),
   );
   const pinned = visible.filter((i) => i.is_pinned);
   const rest = visible.filter((i) => !i.is_pinned);
@@ -59,6 +77,26 @@ export default function Dashboard({ items }: { items: VaultItem[] }) {
   }
 
   const togglePin = (i: VaultItem) => run(() => setPinned(i.id, !i.is_pinned));
+
+  function move(id: string, to: Bucket) {
+    const moved = items.find((i) => i.id === id);
+    if (moved && moved.bucket !== to) run(() => moveItem(id, to));
+  }
+
+  const dropOn = (b: Bucket) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+      e.preventDefault(); // marks the pill as a valid drop target
+      e.dataTransfer.dropEffect = "move";
+      setDropTarget(b);
+    },
+    onDragLeave: () => setDropTarget(null),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDropTarget(null);
+      move(e.dataTransfer.getData(DRAG_TYPE), b);
+    },
+  });
 
   function save(raw: ItemInput, files: File[]) {
     // Validate here too: production builds hide messages thrown by server actions.
@@ -109,8 +147,13 @@ export default function Dashboard({ items }: { items: VaultItem[] }) {
           key={i.id}
           item={i}
           pending={pending}
+          showBucket={bucket === "All"}
           onOpen={() => open({ mode: "view", id: i.id })}
           onPin={() => togglePin(i)}
+          onDragStart={(e) => {
+            e.dataTransfer.setData(DRAG_TYPE, i.id);
+            e.dataTransfer.effectAllowed = "move";
+          }}
         />
       ))}
     </ul>
@@ -118,6 +161,12 @@ export default function Dashboard({ items }: { items: VaultItem[] }) {
 
   return (
     <>
+      {/* The strip renders nothing when nothing is due; empty:hidden then drops its margin as well. */}
+      <div className="mt-8 empty:hidden">
+        <DontForget items={items} onOpen={(id) => open({ mode: "view", id })} />
+      </div>
+      <QuickDump />
+
       <div className="mt-10 flex flex-col gap-4">
         <div className="flex gap-3">
           <label htmlFor="search" className="sr-only">
@@ -127,30 +176,41 @@ export default function Dashboard({ items }: { items: VaultItem[] }) {
             id="search"
             type="search"
             className="field"
-            placeholder="Search title, content, tags"
+            placeholder="Search notes, links, tags, buckets"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <button type="button" className="btn btn-primary shrink-0" onClick={() => open({ mode: "create" })}>
+          <button type="button" className="btn shrink-0" onClick={() => open({ mode: "create" })}>
             + New Item
           </button>
         </div>
-        <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-2">
-          {(["All", ...CATEGORIES] as const).map((c) => (
+        <div role="group" aria-label="Filter by bucket" className="flex flex-wrap gap-2">
+          {(["All", ...BUCKETS] as const).map((b) => (
             <button
-              key={c}
+              key={b}
               type="button"
-              aria-pressed={category === c}
-              onClick={() => setCategory(c)}
-              className="btn rounded-full aria-pressed:border-accent aria-pressed:bg-raised aria-pressed:text-accent"
+              aria-pressed={bucket === b}
+              onClick={() => setBucket(b)}
+              {...(b !== "All" && dropOn(b))}
+              className={`btn rounded-full aria-pressed:border-accent aria-pressed:bg-raised aria-pressed:text-accent ${
+                dropTarget === b ? "border-accent bg-raised text-accent ring-2 ring-accent" : ""
+              }`}
             >
-              {c}
+              {b === "All" ? "All" : bucketLabel(b)}
+              {/* pointer-events-none: a child that could be hovered would fire dragleave on the pill mid-drag */}
+              <span className="pointer-events-none ml-2 text-xs text-muted">
+                {b === "All" ? items.length : items.filter((i) => i.bucket === b).length}
+              </span>
             </button>
           ))}
         </div>
-        <p role="status" className="text-sm text-muted">
-          {visible.length} of {items.length} {items.length === 1 ? "item" : "items"}
-        </p>
+        <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 text-sm text-muted">
+          <p role="status">
+            {visible.length} of {items.length} {items.length === 1 ? "item" : "items"}
+          </p>
+          {/* Native drag and drop needs a mouse; touch and keyboard use "Move to" in the item dialog. */}
+          <p className="hidden pointer-fine:block">Drag a card onto a bucket to move it</p>
+        </div>
       </div>
 
       {error && !mode && (
@@ -163,21 +223,25 @@ export default function Dashboard({ items }: { items: VaultItem[] }) {
         {items.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line px-6 py-16 text-center">
             <p className="text-lg font-semibold">Nothing stashed yet</p>
-            <p className="mt-2 text-muted">Use “+ New Item” to save your first note, link, credential or code.</p>
+            <p className="mt-2 text-muted">
+              Dump a thought, a link or a screenshot in the box above. Sort it later, or never.
+            </p>
           </div>
         ) : visible.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line px-6 py-16 text-center">
-            <p className="text-lg font-semibold">No matches</p>
-            <p className="mt-2 text-muted">Nothing fits the current search and filter.</p>
+            <p className="text-lg font-semibold">{q ? "No matches" : "Nothing in here yet"}</p>
+            <p className="mt-2 text-muted">
+              {q ? "Nothing fits the current search and bucket." : "Dump something above, then move it into this bucket."}
+            </p>
             <button
               type="button"
               className="btn mt-6"
               onClick={() => {
                 setQuery("");
-                setCategory("All");
+                setBucket("All");
               }}
             >
-              Clear search and filter
+              {q ? "Clear search and bucket" : "Show everything"}
             </button>
           </div>
         ) : (
@@ -211,6 +275,8 @@ export default function Dashboard({ items }: { items: VaultItem[] }) {
         onEdit={() => item && open({ mode: "edit", id: item.id })}
         onSave={save}
         onPin={() => item && togglePin(item)}
+        onMove={(to) => item && move(item.id, to)}
+        onDue={(due) => item && run(() => setDue(item.id, due))}
         onDelete={() => item && remove(item)}
         onDeleteFile={removeFile}
       />

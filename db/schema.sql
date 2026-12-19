@@ -21,3 +21,9 @@ CREATE TABLE IF NOT EXISTS vault_files (
 );
 
 CREATE INDEX IF NOT EXISTS vault_files_item_id_idx ON vault_files (item_id);
+
+-- Organizer: a folder per item and an optional "don't forget" date.
+ALTER TABLE vault_items
+  ADD COLUMN IF NOT EXISTS bucket text NOT NULL DEFAULT 'Unsorted'
+    CHECK (bucket IN ('Unsorted', 'School', 'Study', 'Ideas', 'Personal')),
+  ADD COLUMN IF NOT EXISTS due_on date;
